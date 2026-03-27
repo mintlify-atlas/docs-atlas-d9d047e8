@@ -1,0 +1,98 @@
+---
+title: "Extensions"
+description: "GeoPackage extensions add capabilities beyond the core spec. This library implements both OGC standard extensions and NGA-specific community extensions."
+---
+
+The GeoPackage standard is designed to be extended. Any tool can register a custom extension by inserting a row into the `gpkg_extensions` table. That row records the extension name, the table and column it applies to, and a definition URI.
+
+Extensions fall into two categories:
+
+- **OGC standard extensions** — authored by `gpkg` and ratified as part of the GeoPackage specification.
+- **NGA extensions** — community extensions authored by the National Geospatial-Intelligence Agency (`nga`) and maintained at [ngageoint.github.io/GeoPackage](http://ngageoint.github.io/GeoPackage/docs/extensions/).
+
+The library's `ExtensionManager` coordinates both sets. OGC extensions are handled directly; NGA extensions are delegated to `NGAExtensions`, which in turn manages the lifecycle (create, copy, delete) of each NGA extension.
+
+## Available extensions
+
+<CardGroup cols={2}>
+  <Card title="RTree Index" icon="git-branch">
+    **OGC standard.** Adds an R*Tree spatial index on feature geometry columns for fast bounding-box queries. Used internally by `FeatureIndexManager` when indexing is requested.
+  </Card>
+  <Card title="Related Tables" icon="link">
+    **OGC standard.** Defines many-to-many relationships between tables using mapping tables registered in `gpkgext_relations`. Enables linking features to media, simple attributes, or other features.
+  </Card>
+  <Card title="Schema (Data Columns)" icon="table-properties">
+    **OGC standard.** Stores display names, descriptions, and constraint metadata for individual columns in `gpkg_data_columns` and `gpkg_data_column_constraints`.
+  </Card>
+  <Card title="Metadata" icon="file-text">
+    **OGC standard.** Attaches ISO 19115 / Dublin Core metadata documents to GeoPackage contents via `gpkg_metadata` and `gpkg_metadata_reference`.
+  </Card>
+  <Card title="CRS WKT" icon="globe">
+    **OGC standard.** Extends `gpkg_spatial_ref_sys` with a `definition_12_063` column that stores the full OGC WKT 2 representation of the SRS.
+  </Card>
+  <Card title="WebP" icon="image">
+    **OGC standard.** Declares that a tile table stores tiles in WebP format rather than PNG or JPEG.
+  </Card>
+  <Card title="Zoom Other" icon="zoom-in">
+    **OGC standard.** Signals that a tile table uses zoom levels with intervals other than a factor of 2.
+  </Card>
+  <Card title="Tile Scaling" icon="layers">
+    **NGA extension.** Configures how `GeoPackageTileRetriever` fills missing tiles by scaling up or down from adjacent zoom levels. Scaling type and buffer are stored in `nga_tile_scaling`.
+  </Card>
+  <Card title="Feature Style" icon="palette">
+    **NGA extension.** Associates style and icon records with individual features or entire feature tables using the Related Tables Extension. Styles are stored in `nga_style` and `nga_icon` tables.
+  </Card>
+  <Card title="Contents ID" icon="hash">
+    **NGA extension.** Assigns a stable numeric identifier to each entry in `gpkg_contents`. Used internally by the Feature Style Extension to reference tables without relying on table name strings.
+  </Card>
+  <Card title="Feature Tile Link" icon="connect">
+    **NGA extension.** Records explicit links between feature tables and tile tables in `nga_feature_tile_link`, allowing renderers to know which tile layers correspond to which feature layers.
+  </Card>
+  <Card title="Properties" icon="settings">
+    **NGA extension.** Stores arbitrary key-value properties in a `nga_properties` attributes table, providing a simple mechanism for GeoPackage-level metadata.
+  </Card>
+</CardGroup>
+
+## How extensions are registered
+
+Every extension inserts one or more rows into `gpkg_extensions`. Each row has the following columns:
+
+| Column | Description |
+|---|---|
+| `table_name` | The user table the extension applies to, or `NULL` for GeoPackage-wide extensions |
+| `column_name` | The specific column, or `NULL` if not column-specific |
+| `extension_name` | Namespaced name such as `gpkg_rtree_index` or `nga_feature_style` |
+| `definition` | URI or document reference describing the extension |
+| `scope` | `read-write` or `write-only` |
+
+`ExtensionsDao` provides typed access to this table.
+
+## Checking for an extension
+
+```typescript
+import { GeoPackageAPI, RTreeIndexExtension } from '@ngageoint/geopackage';
+
+const geoPackage = await GeoPackageAPI.open('/path/to/file.gpkg');
+
+// Check whether the RTree Index extension is present on a feature table
+const rtree = new RTreeIndexExtension(geoPackage);
+const hasIndex = rtree.has('my_layer');
+console.log('RTree index present:', hasIndex);
+
+// Inspect all registered extensions
+const extensionsDao = geoPackage.getExtensionsDao();
+if (extensionsDao.isTableExists()) {
+  const extensions = extensionsDao.queryForAll();
+  while (extensions.moveToNext()) {
+    const ext = extensions.getRow();
+    console.log(ext.getExtensionName(), ext.getTableName());
+  }
+  extensions.close();
+}
+
+geoPackage.close();
+```
+
+<Note>
+  When copying or deleting a table, call `ExtensionManager.copyTableExtensions()` or `ExtensionManager.deleteTableExtensions()` so that all extension-owned metadata and mapping tables are updated consistently.
+</Note>

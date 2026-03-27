@@ -1,0 +1,329 @@
+---
+title: "TileDao"
+description: "Data access object for reading and writing rows in a GeoPackage tile table."
+---
+
+A `TileDao` provides access to raster tiles stored in a GeoPackage tile table. Each tile is identified by its column, row, and zoom level. Obtain a `TileDao` from an open `GeoPackage`.
+
+```typescript
+const tileDao = geoPackage.getTileDao('imagery');
+```
+
+<Note>
+`TileDao` extends `UserDao`, so generic row operations such as `queryForAll()`, `create()`, `update()`, and `deleteById()` are also available.
+</Note>
+
+## Creating a TileDao
+
+### getTileDao()
+
+Call this on an open `GeoPackage` to get a `TileDao` for the named tile table.
+
+```typescript
+geoPackage.getTileDao(tableName: string): TileDao
+```
+
+```typescript
+const tileDao = geoPackage.getTileDao('world_imagery');
+```
+
+---
+
+## Querying tiles
+
+### queryForTile()
+
+Returns the `TileRow` at the given tile grid coordinates, or `null` if no tile exists at that location.
+
+```typescript
+queryForTile(column: number, row: number, zoomLevel: number): TileRow
+```
+
+<ParamField path="column" type="number" required>
+  Tile column index (x-axis).
+</ParamField>
+<ParamField path="row" type="number" required>
+  Tile row index (y-axis).
+</ParamField>
+<ParamField path="zoomLevel" type="number" required>
+  Zoom level of the requested tile.
+</ParamField>
+
+<ResponseField name="return" type="TileRow | null">
+  The matching tile row, or `null` if not found.
+</ResponseField>
+
+```typescript
+const tile = tileDao.queryForTile(3, 2, 5);
+if (tile) {
+  const bytes = tile.getTileData();
+}
+```
+
+---
+
+### queryForTiles()
+
+Returns a `TileResultSet` of all tiles at the specified zoom level.
+
+```typescript
+queryForTiles(zoomLevel: number): TileResultSet
+```
+
+<ParamField path="zoomLevel" type="number" required>
+  Zoom level to query.
+</ParamField>
+
+<ResponseField name="return" type="TileResultSet">
+  Result set that should be closed after use.
+</ResponseField>
+
+```typescript
+const results = tileDao.queryForTiles(4);
+try {
+  while (results.moveToNext()) {
+    const row = results.getRow();
+    console.log(row.getTileColumn(), row.getTileRow(), row.getTileData()?.length);
+  }
+} finally {
+  results.close();
+}
+```
+
+---
+
+### queryByTileGrid()
+
+Returns a `TileResultSet` for all tiles within the given `TileGrid` at a zoom level. Use this for range queries across columns and rows.
+
+```typescript
+queryByTileGrid(tileGrid: TileGrid, zoomLevel: number, orderBy?: string): TileResultSet
+```
+
+<ParamField path="tileGrid" type="TileGrid" required>
+  A `TileGrid` specifying min/max column and min/max row bounds.
+</ParamField>
+<ParamField path="zoomLevel" type="number" required>
+  Zoom level to query.
+</ParamField>
+<ParamField path="orderBy" type="string">
+  Optional SQL `ORDER BY` expression.
+</ParamField>
+
+<ResponseField name="return" type="TileResultSet | null">
+  Result set, or `null` if the tile grid is null.
+</ResponseField>
+
+```typescript
+import { TileGrid } from '@ngageoint/geopackage';
+
+// Columns 2–4, rows 1–3 at zoom 5
+const grid = new TileGrid(2, 1, 4, 3);
+const results = tileDao.queryByTileGrid(grid, 5);
+```
+
+---
+
+### queryForTilesInColumn()
+
+Returns a `TileResultSet` of all tiles in a specific column at a zoom level.
+
+```typescript
+queryForTilesInColumn(column: number, zoomLevel: number): TileResultSet
+```
+
+---
+
+### queryForTilesInRow()
+
+Returns a `TileResultSet` of all tiles in a specific row at a zoom level.
+
+```typescript
+queryForTilesInRow(row: number, zoomLevel: number): TileResultSet
+```
+
+---
+
+### deleteTile()
+
+Deletes the tile at the specified coordinates. Returns the number of rows deleted.
+
+```typescript
+deleteTile(column: number, row: number, zoomLevel: number): number
+```
+
+---
+
+## Zoom level helpers
+
+### getMinZoom()
+
+Returns the minimum zoom level present in this tile table.
+
+```typescript
+getMinZoom(): number
+```
+
+---
+
+### getMaxZoom()
+
+Returns the maximum zoom level present in this tile table.
+
+```typescript
+getMaxZoom(): number
+```
+
+---
+
+### getZoomLevels()
+
+Returns an array of all zoom levels that have a corresponding `TileMatrix` entry.
+
+```typescript
+getZoomLevels(): number[]
+```
+
+```typescript
+const zooms = tileDao.getZoomLevels(); // [0, 1, 2, 3, 4, 5]
+```
+
+---
+
+### getTileMatrix()
+
+Returns the `TileMatrix` for a specific zoom level, or `null` if none exists.
+
+```typescript
+getTileMatrix(zoomLevel: number): TileMatrix
+```
+
+<ParamField path="zoomLevel" type="number" required>
+  Zoom level to look up.
+</ParamField>
+
+<ResponseField name="return" type="TileMatrix | null">
+  The tile matrix describing tile dimensions and pixel sizes at this zoom, or `null`.
+</ResponseField>
+
+---
+
+### getTileMatrixSet()
+
+Returns the `TileMatrixSet` that defines the spatial extent and SRS for the entire tile table.
+
+```typescript
+getTileMatrixSet(): TileMatrixSet
+```
+
+---
+
+### getTileGrid()
+
+Returns a `TileGrid` representing the full column/row range at the given zoom level, or `null`.
+
+```typescript
+getTileGrid(zoomLevel: number): TileGrid
+```
+
+---
+
+### countAtZoomLevel()
+
+Returns the number of tiles stored at a specific zoom level.
+
+```typescript
+countAtZoomLevel(zoomLevel: number): number
+```
+
+---
+
+## TileRow
+
+A `TileRow` is a single row returned from a tile table query, containing the encoded image bytes and the tile's position.
+
+### getTileData()
+
+Returns the raw encoded image bytes for this tile.
+
+```typescript
+getTileData(): Buffer | Uint8Array
+```
+
+<ResponseField name="return" type="Buffer | Uint8Array">
+  The raw image bytes (typically PNG or JPEG).
+</ResponseField>
+
+---
+
+### getTileDataImage()
+
+Decodes the tile bytes and returns a `Promise<GeoPackageImage>`.
+
+```typescript
+getTileDataImage(): Promise<GeoPackageImage>
+```
+
+---
+
+### getTileColumn()
+
+Returns the tile column index (x position) for this row.
+
+```typescript
+getTileColumn(): number
+```
+
+---
+
+### getTileRow()
+
+Returns the tile row index (y position) for this row.
+
+```typescript
+getTileRow(): number
+```
+
+---
+
+### getZoomLevel()
+
+Returns the zoom level of this tile.
+
+```typescript
+getZoomLevel(): number
+```
+
+---
+
+### getId()
+
+Returns the primary key value of this row.
+
+```typescript
+getId(): number
+```
+
+---
+
+## Full example
+
+```typescript
+import { GeoPackageManager } from '@ngageoint/geopackage';
+
+const geoPackage = await GeoPackageManager.open('./tiles.gpkg');
+const tileDao = geoPackage.getTileDao('world_imagery');
+
+console.log('Zoom levels:', tileDao.getZoomLevels());
+console.log('Min zoom:', tileDao.getMinZoom(), 'Max zoom:', tileDao.getMaxZoom());
+
+// Retrieve a specific tile
+const tile = tileDao.queryForTile(0, 0, 0);
+if (tile) {
+  const bytes = tile.getTileData();
+  console.log('Tile size (bytes):', bytes?.length);
+  console.log('Position:', tile.getTileColumn(), tile.getTileRow(), 'z:', tile.getZoomLevel());
+}
+
+geoPackage.close();
+```

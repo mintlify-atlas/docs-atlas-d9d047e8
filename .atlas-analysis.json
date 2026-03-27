@@ -1,0 +1,121 @@
+{
+  "projectType": "sdk-library",
+  "projectName": "GeoPackage JS",
+  "projectDescription": "A JavaScript/TypeScript implementation of the OGC GeoPackage spec for reading and writing geospatial data in both Node.js and the browser.",
+  "theme": "palm",
+  "primaryColor": "#1D6D9F",
+  "lightColor": "#EAF4FB",
+  "darkColor": "#0D3A56",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "installation"
+            ]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": [
+              "concepts/geopackage-format",
+              "concepts/features",
+              "concepts/tiles",
+              "concepts/attributes",
+              "concepts/extensions"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/reading-geopackage",
+              "guides/writing-geopackage",
+              "guides/feature-queries",
+              "guides/tile-rendering",
+              "guides/web-worker",
+              "guides/leaflet-integration"
+            ]
+          },
+          {
+            "group": "Extensions",
+            "pages": [
+              "extensions/overview",
+              "extensions/rtree-index",
+              "extensions/related-tables",
+              "extensions/feature-style",
+              "extensions/metadata"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Core API",
+            "pages": [
+              "api/geopackage-manager",
+              "api/geopackage",
+              "api/bounding-box"
+            ]
+          },
+          {
+            "group": "Features & Tiles",
+            "pages": [
+              "api/feature-dao",
+              "api/tile-dao",
+              "api/feature-index-manager",
+              "api/feature-tiles",
+              "api/geopackage-tile-retriever"
+            ]
+          },
+          {
+            "group": "Canvas & Images",
+            "pages": [
+              "api/canvas",
+              "api/image-utils"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Read and write OGC GeoPackage files in Node.js and the browser",
+    "Feature table querying with spatial indexing via RTree",
+    "Tile table access and rendering with web mercator support",
+    "Attributes tables for non-spatial data",
+    "Feature-to-tile rendering with customizable styles",
+    "Web Worker support for non-blocking browser usage",
+    "GeoJSON import/export for feature data",
+    "Extensions: Related Tables, Feature Style, Metadata, Tile Scaling",
+    "Leaflet plugin integration",
+    "TypeScript support with full type definitions"
+  ],
+  "publicApiSurface": [
+    "GeoPackageManager.open()",
+    "GeoPackageManager.create()",
+    "GeoPackage.getFeatureTables()",
+    "GeoPackage.getTileTables()",
+    "GeoPackage.getFeatureDao(table)",
+    "GeoPackage.getTileDao(table)",
+    "GeoPackage.queryForGeoJSONFeatures(table)",
+    "GeoPackage.xyzTile(table, x, y, z, width, height)",
+    "FeatureDao.queryForAll()",
+    "FeatureIndexManager.query()",
+    "FeatureIndexManager.queryWithBoundingBoxAndProjection()",
+    "FeatureTiles.drawTile(x, y, z)",
+    "GeoPackageTileRetriever.getTile(x, y, zoom)",
+    "Canvas.create(width, height)",
+    "setSqljsWasmLocateFile()",
+    "setCanvasKitWasmLocateFile()",
+    "BoundingBox",
+    "RTreeIndexExtension",
+    "RelatedTablesExtension",
+    "FeatureStyleExtension"
+  ]
+}

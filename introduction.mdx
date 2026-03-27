@@ -1,0 +1,90 @@
+---
+title: "GeoPackage JS"
+description: "A JavaScript/TypeScript library for reading and writing OGC GeoPackage files in Node.js and the browser."
+---
+
+GeoPackage JS is a full implementation of the [OGC GeoPackage specification](http://www.geopackage.org/spec/), published by the [National Geospatial-Intelligence Agency (NGA)](https://www.nga.mil/). It runs in both Node.js (12+) and modern browsers, giving you a single library for all your geospatial data access needs.
+
+<CardGroup cols={2}>
+  <Card title="Quick Start" icon="rocket" href="/quickstart">
+    Get a GeoPackage open and querying features in under 5 minutes.
+  </Card>
+  <Card title="Installation" icon="package" href="/installation">
+    Install via npm, yarn, or use the browser bundle directly.
+  </Card>
+  <Card title="Core Concepts" icon="map" href="/concepts/geopackage-format">
+    Understand the GeoPackage format — features, tiles, attributes, and extensions.
+  </Card>
+  <Card title="API Reference" icon="code" href="/api/geopackage-manager">
+    Explore the full TypeScript API with type signatures and examples.
+  </Card>
+</CardGroup>
+
+## What is GeoPackage?
+
+GeoPackage is an open, standards-based, platform-independent, portable, self-describing, compact format for transferring geospatial information. A `.gpkg` file is a single SQLite database that stores:
+
+- **Feature data** — vector geometries (points, lines, polygons) with attributes
+- **Tile data** — raster map tiles at multiple zoom levels
+- **Attribute data** — non-spatial tabular data
+- **Extensions** — optional capabilities like spatial indexes, related tables, and feature styles
+
+## Key capabilities
+
+<CardGroup cols={2}>
+  <Card title="Read & write GeoPackages" icon="database">
+    Open existing `.gpkg` files or create new ones from scratch — in Node.js or the browser.
+  </Card>
+  <Card title="Feature queries" icon="magnifying-glass">
+    Query feature tables with spatial bounding box filters, GeoJSON output, and paginated results.
+  </Card>
+  <Card title="Tile rendering" icon="layer-group">
+    Retrieve and render map tiles from tile tables, with reprojection and web mercator support.
+  </Card>
+  <Card title="Spatial indexing" icon="bolt">
+    Use the RTree extension for fast bounding-box queries across large feature datasets.
+  </Card>
+  <Card title="GeoJSON support" icon="globe">
+    Import and export feature data as GeoJSON with full geometry type support.
+  </Card>
+  <Card title="TypeScript first" icon="brackets-curly">
+    Full TypeScript type definitions included — no separate `@types` package needed.
+  </Card>
+</CardGroup>
+
+## Getting started
+
+<Steps>
+  <Step title="Install the package">
+    ```bash
+    npm install @ngageoint/geopackage
+    ```
+  </Step>
+  <Step title="Open a GeoPackage">
+    ```typescript
+    import { GeoPackageManager } from '@ngageoint/geopackage';
+
+    const geoPackage = await GeoPackageManager.open('/path/to/file.gpkg');
+    ```
+  </Step>
+  <Step title="Query features">
+    ```typescript
+    const featureTables = geoPackage.getFeatureTables();
+    const geoJSONResultSet = geoPackage.queryForGeoJSONFeatures(featureTables[0]);
+
+    for (const feature of geoJSONResultSet) {
+      console.log(feature);
+    }
+    geoJSONResultSet.close();
+    ```
+  </Step>
+  <Step title="Clean up">
+    ```typescript
+    geoPackage.close();
+    ```
+  </Step>
+</Steps>
+
+<Note>
+  GeoPackage JS is an [OGC-listed GeoPackage implementation](http://www.geopackage.org/#implementations_nga). The library follows the OGC GeoPackage spec closely and is designed to interoperate with other compliant tools.
+</Note>

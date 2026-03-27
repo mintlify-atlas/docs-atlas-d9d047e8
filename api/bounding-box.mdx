@@ -1,0 +1,306 @@
+---
+title: "BoundingBox"
+description: "Represents a geographic bounding box with min/max longitude and latitude values in degrees (or projected units)."
+---
+
+`BoundingBox` stores a rectangular spatial extent defined by minimum and maximum longitude/latitude values. It is used throughout the library as a spatial filter for queries and to describe table extents.
+
+## Constructors
+
+The class provides several constructor overloads:
+
+```typescript
+// No-arg: world WGS84 bounds (-180, -90, 180, 90)
+new BoundingBox()
+
+// Copy constructor
+new BoundingBox(boundingBox: BoundingBox)
+
+// From a geometry envelope
+new BoundingBox(envelope: GeometryEnvelope)
+
+// From a geometry object
+new BoundingBox(geometry: Geometry)
+
+// Explicit coordinates
+new BoundingBox(
+  minLongitude: number,
+  minLatitude: number,
+  maxLongitude: number,
+  maxLatitude: number
+)
+```
+
+<ParamField path="minLongitude" type="number">
+  Western edge in degrees (WGS84) or units of the coordinate system. Must be less than `maxLongitude` for a valid box.
+</ParamField>
+
+<ParamField path="minLatitude" type="number">
+  Southern edge in degrees.
+</ParamField>
+
+<ParamField path="maxLongitude" type="number">
+  Eastern edge in degrees.
+</ParamField>
+
+<ParamField path="maxLatitude" type="number">
+  Northern edge in degrees.
+</ParamField>
+
+```typescript
+import { BoundingBox } from '@ngageoint/geopackage';
+
+// Washington D.C. area
+const bbox = new BoundingBox(-77.12, 38.79, -76.91, 38.99);
+
+// World bounds
+const world = new BoundingBox();
+
+// Copy
+const copy = new BoundingBox(bbox);
+```
+
+## Static factory methods
+
+### worldWGS84()
+
+Creates a bounding box spanning the full WGS84 extent: `(-180, -90, 180, 90)`.
+
+```typescript
+static worldWGS84(): BoundingBox
+```
+
+---
+
+### worldWebMercator()
+
+Creates a bounding box spanning the full Web Mercator extent in meters.
+
+```typescript
+static worldWebMercator(): BoundingBox
+```
+
+## Properties
+
+Values are accessed through getter/setter methods:
+
+| Getter | Setter | Description |
+|--------|--------|-------------|
+| `getMinLongitude(): number` | `setMinLongitude(v: number)` | Western edge |
+| `getMaxLongitude(): number` | `setMaxLongitude(v: number)` | Eastern edge |
+| `getMinLatitude(): number` | `setMinLatitude(v: number)` | Southern edge |
+| `getMaxLatitude(): number` | `setMaxLatitude(v: number)` | Northern edge |
+
+Additional read-only derived values:
+
+- `getLongitudeRange(): number` — `maxLongitude - minLongitude`
+- `getLatitudeRange(): number` — `maxLatitude - minLatitude`
+
+## Methods
+
+### buildEnvelope()
+
+Converts the bounding box to a `GeometryEnvelope` from the `@ngageoint/simple-features-js` package.
+
+```typescript
+buildEnvelope(): GeometryEnvelope
+```
+
+```typescript
+const bbox = new BoundingBox(-77.12, 38.79, -76.91, 38.99);
+const envelope = bbox.buildEnvelope();
+// envelope.minX === -77.12, envelope.maxY === 38.99
+```
+
+---
+
+### union()
+
+Returns the smallest bounding box that contains both this box and the provided box. Returns `null` if the union would have zero area.
+
+```typescript
+union(boundingBox: BoundingBox): BoundingBox | null
+```
+
+<ParamField path="boundingBox" type="BoundingBox" required>
+  The other bounding box to merge with.
+</ParamField>
+
+```typescript
+const a = new BoundingBox(-10, -10, 0, 0);
+const b = new BoundingBox(-5, -5, 10, 10);
+const combined = a.union(b);
+// BoundingBox(-10, -10, 10, 10)
+```
+
+---
+
+### overlap()
+
+Returns the intersection of this bounding box and the provided box, or `null` if they do not overlap.
+
+```typescript
+overlap(boundingBox: BoundingBox, allowEmpty?: boolean): BoundingBox | null
+```
+
+<ParamField path="boundingBox" type="BoundingBox" required>
+  The other bounding box.
+</ParamField>
+
+<ParamField path="allowEmpty" type="boolean">
+  When `true`, touching edges (zero-area overlap) are allowed. Defaults to `false`.
+</ParamField>
+
+---
+
+### intersects()
+
+Returns `true` if this bounding box intersects the provided box.
+
+```typescript
+intersects(boundingBox: BoundingBox, allowEmpty?: boolean): boolean
+```
+
+```typescript
+const dc = new BoundingBox(-77.12, 38.79, -76.91, 38.99);
+const nyc = new BoundingBox(-74.26, 40.49, -73.70, 40.92);
+
+dc.intersects(nyc); // false
+```
+
+---
+
+### contains()
+
+Returns `true` if this bounding box fully contains the provided box (inclusive on all edges).
+
+```typescript
+contains(boundingBox: BoundingBox): boolean
+```
+
+---
+
+### isPoint()
+
+Returns `true` when `minLongitude === maxLongitude` and `minLatitude === maxLatitude` — i.e. the bounding box represents a single point.
+
+```typescript
+isPoint(): boolean
+```
+
+```typescript
+const point = new BoundingBox(-77.0, 38.9, -77.0, 38.9);
+point.isPoint(); // true
+```
+
+---
+
+### getCentroid()
+
+Returns the geometric centroid of the bounding box as a `Point`.
+
+```typescript
+getCentroid(): Point
+```
+
+<ResponseField name="Point" type="Point">
+  A `Point` from `@ngageoint/simple-features-js` with `x` (longitude) and `y` (latitude) coordinates.
+</ResponseField>
+
+```typescript
+const bbox = new BoundingBox(-77.12, 38.79, -76.91, 38.99);
+const center = bbox.getCentroid();
+// center.x ≈ -77.015, center.y ≈ 38.89
+```
+
+<Note>
+  Use `getDegreesCentroid()` when your box is in WGS84 degrees and you want a geodetically correct centroid that accounts for the curvature of the Earth.
+</Note>
+
+---
+
+### projectBoundingBox()
+
+Projects the bounding box from one coordinate reference system to another and returns the transformed box.
+
+```typescript
+projectBoundingBox(from: Projection, to: Projection): BoundingBox
+```
+
+<ParamField path="from" type="Projection" required>
+  The source projection (the CRS the current coordinates are in).
+</ParamField>
+
+<ParamField path="to" type="Projection" required>
+  The target projection to transform into.
+</ParamField>
+
+<ResponseField name="BoundingBox" type="BoundingBox">
+  A new `BoundingBox` in the target projection.
+</ResponseField>
+
+```typescript
+import { Projections } from '@ngageoint/projections-js';
+
+const wgs84Box = new BoundingBox(-77.12, 38.79, -76.91, 38.99);
+
+const wgs84 = Projections.getWGS84Projection();
+const webMercator = Projections.getWebMercatorProjection();
+
+const mercatorBox = wgs84Box.projectBoundingBox(wgs84, webMercator);
+// Now in EPSG:3857 meters
+```
+
+---
+
+### toGeoJSON()
+
+Returns the bounding box as a GeoJSON `Feature` with a `Polygon` geometry.
+
+```typescript
+toGeoJSON(): Feature
+```
+
+```typescript
+const bbox = new BoundingBox(-77.12, 38.79, -76.91, 38.99);
+const feature = bbox.toGeoJSON();
+// feature.geometry.type === 'Polygon'
+```
+
+---
+
+### copy()
+
+Creates a deep copy of the bounding box.
+
+```typescript
+copy(): BoundingBox
+```
+
+---
+
+### equals()
+
+Returns `true` if the provided bounding box has identical coordinate values.
+
+```typescript
+equals(obj: BoundingBox): boolean
+```
+
+---
+
+### squareExpand()
+
+Expands the bounding box so that its width and height are equal (a square), with an optional percentage buffer added on each side.
+
+```typescript
+squareExpand(bufferPercentage?: number): BoundingBox
+```
+
+<ParamField path="bufferPercentage" type="number">
+  Edge buffer as a fraction. For example, `0.1` adds a 10% buffer on each side. Defaults to `0.0`.
+</ParamField>
+
+<Tip>
+  `squareExpand()` is useful before passing a bounding box to a map viewer that requires equal-aspect tiles or thumbnails.
+</Tip>

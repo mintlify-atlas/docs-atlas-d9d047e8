@@ -1,0 +1,316 @@
+---
+title: "FeatureTiles"
+description: "Renders feature geometries into raster tiles using configurable paint styles."
+---
+
+`FeatureTiles` converts vector features stored in a GeoPackage into tile images on demand. It supports Web Mercator (XYZ) and WGS84 tile coordinate schemes. If the feature table has an RTree or GeoPackage spatial index, queries are automatically scoped to the tile's bounding box for efficiency.
+
+```typescript
+import { FeatureTiles } from '@ngageoint/geopackage';
+
+const featureDao = geoPackage.getFeatureDao('roads');
+const featureTiles = new FeatureTiles(geoPackage, featureDao);
+```
+
+---
+
+## Constructor
+
+```typescript
+new FeatureTiles(
+  geoPackage: GeoPackage,
+  featureDao: FeatureDao,
+  width?: number,
+  height?: number,
+  scale?: number
+)
+```
+
+<ParamField path="geoPackage" type="GeoPackage" required>
+  An open `GeoPackage` instance used to load style extensions and feature indexes.
+</ParamField>
+<ParamField path="featureDao" type="FeatureDao" required>
+  The `FeatureDao` for the feature table to render.
+</ParamField>
+<ParamField path="width" type="number">
+  Output tile width in pixels. Defaults to `TileUtils.TILE_PIXELS_DEFAULT` (256).
+</ParamField>
+<ParamField path="height" type="number">
+  Output tile height in pixels. Defaults to `TileUtils.TILE_PIXELS_DEFAULT` (256).
+</ParamField>
+<ParamField path="scale" type="number">
+  Pixel scale factor for high-DPI rendering. Defaults to `1.0`.
+</ParamField>
+
+---
+
+## Drawing tiles
+
+### drawTile()
+
+Renders the Web Mercator (XYZ) tile at the given coordinates and returns the result. Uses an index query when available, otherwise falls back to a full-table scan.
+
+```typescript
+async drawTile(
+  x: number,
+  y: number,
+  z: number,
+  canvas?: HTMLCanvasElement | OffscreenCanvas
+): Promise<GeoPackageTile>
+```
+
+<ParamField path="x" type="number" required>
+  Tile column (x) in the Web Mercator tile grid.
+</ParamField>
+<ParamField path="y" type="number" required>
+  Tile row (y) in the Web Mercator tile grid.
+</ParamField>
+<ParamField path="z" type="number" required>
+  Zoom level.
+</ParamField>
+<ParamField path="canvas" type="HTMLCanvasElement | OffscreenCanvas">
+  Optional canvas to draw into directly. When omitted, a new off-screen canvas is created.
+</ParamField>
+
+<ResponseField name="return" type="Promise<GeoPackageTile>">
+  Resolves to a `GeoPackageTile` containing the encoded image, or `null` if no features exist in that tile.
+</ResponseField>
+
+```typescript
+const tile = await featureTiles.drawTile(2, 3, 5);
+if (tile) {
+  const bytes = tile.getData(); // PNG bytes
+}
+```
+
+---
+
+### drawTileWGS84()
+
+Renders a WGS84 (EPSG:4326) tile at the given coordinates. Behaves identically to `drawTile()` but uses WGS84 bounding boxes.
+
+```typescript
+async drawTileWGS84(
+  x: number,
+  y: number,
+  z: number,
+  canvas?: HTMLCanvasElement | OffscreenCanvas
+): Promise<GeoPackageTile>
+```
+
+---
+
+### drawTileQueryAll()
+
+Draws a Web Mercator tile by querying all features in the table regardless of indexing. This can be slow for large tables.
+
+```typescript
+async drawTileQueryAll(
+  x: number,
+  y: number,
+  zoom: number,
+  canvas?: HTMLCanvasElement | OffscreenCanvas
+): Promise<GeoPackageTile>
+```
+
+---
+
+### close()
+
+Releases the internal `FeatureIndexManager` and icon caches. Call when done rendering.
+
+```typescript
+close(): void
+```
+
+---
+
+## Styling properties
+
+Styling is controlled through dedicated Paint objects and numeric properties. Call `calculateDrawOverlap()` after changing stroke widths or the point icon to update the tile overlap padding.
+
+### pointRadius
+
+Radius in pixels of the circle drawn for each point feature.
+
+```typescript
+protected pointRadius: number // default: 2.0
+```
+
+```typescript
+featureTiles.pointRadius = 4;
+```
+
+---
+
+### pointPaint
+
+A `Paint` object controlling the fill color and opacity of rendered points. Default color is `#000000FF` (opaque black).
+
+```typescript
+protected pointPaint: Paint
+```
+
+```typescript
+featureTiles.pointPaint.setColor('#FF0000FF'); // red
+```
+
+---
+
+### pointIcon
+
+An optional `FeatureTilePointIcon` that replaces the default circle when set. Set to `null` to revert to a circle.
+
+```typescript
+protected pointIcon: FeatureTilePointIcon
+```
+
+---
+
+### linePaint
+
+A `Paint` object controlling the stroke color of line features. Default color is `#000000FF`.
+
+```typescript
+protected linePaint: Paint
+```
+
+---
+
+### lineStrokeWidth
+
+Stroke width in pixels for line features.
+
+```typescript
+protected lineStrokeWidth: number // default: 2.0
+```
+
+```typescript
+featureTiles.lineStrokeWidth = 3;
+```
+
+---
+
+### polygonPaint
+
+A `Paint` object controlling the stroke color of polygon outlines. Default color is `#000000FF`.
+
+```typescript
+protected polygonPaint: Paint
+```
+
+---
+
+### polygonStrokeWidth
+
+Stroke width in pixels for polygon outlines.
+
+```typescript
+protected polygonStrokeWidth: number // default: 2.0
+```
+
+---
+
+### fillPolygon
+
+When `true` (the default), polygons are filled using `polygonFillPaint`.
+
+```typescript
+protected fillPolygon: boolean // default: true
+```
+
+---
+
+### polygonFillPaint
+
+A `Paint` object controlling the fill color of polygons. Default is a very transparent black (`#00000011`).
+
+```typescript
+protected polygonFillPaint: Paint
+```
+
+```typescript
+featureTiles.polygonFillPaint.setColor('#0000FF33'); // semi-transparent blue
+```
+
+---
+
+## Feature limits
+
+### setMaxFeaturesPerTile()
+
+Sets the maximum number of features that may be drawn in a single tile. When a tile's feature count exceeds this value, the tile is not drawn (returns `null`) unless `maxFeaturesTileDraw` is also set.
+
+```typescript
+setMaxFeaturesPerTile(max: number): void
+```
+
+<ParamField path="max" type="number" required>
+  Maximum feature count per tile. Set to a large number to effectively disable the limit.
+</ParamField>
+
+---
+
+### setMaxFeaturesTileDraw()
+
+Sets a `CustomFeaturesTile` implementation that is called to render a placeholder tile when the feature count exceeds `maxFeaturesPerTile`.
+
+```typescript
+setMaxFeaturesTileDraw(maxFeaturesTileDraw: CustomFeaturesTile): void
+```
+
+<ParamField path="maxFeaturesTileDraw" type="CustomFeaturesTile" required>
+  A custom renderer that accepts tile dimensions and a feature count.
+</ParamField>
+
+---
+
+## Overlap and scale
+
+### calculateDrawOverlap()
+
+Recalculates the pixel overlap added around each tile to prevent geometry clipping at tile edges. Call this after changing `pointRadius`, `lineStrokeWidth`, `polygonStrokeWidth`, or `pointIcon`.
+
+```typescript
+calculateDrawOverlap(): void
+```
+
+---
+
+### setScale()
+
+Sets the pixel scale factor and updates internal paint stroke widths accordingly.
+
+```typescript
+setScale(scale: number): void
+```
+
+---
+
+## Full example
+
+```typescript
+import { GeoPackageManager, FeatureTiles } from '@ngageoint/geopackage';
+
+const geoPackage = await GeoPackageManager.open('./data.gpkg');
+const featureDao = geoPackage.getFeatureDao('roads');
+
+const featureTiles = new FeatureTiles(geoPackage, featureDao, 512, 512);
+
+// Styling
+featureTiles.lineStrokeWidth = 2;
+featureTiles.linePaint.setColor('#E03030FF');
+featureTiles.calculateDrawOverlap();
+
+// Limit features per tile
+featureTiles.setMaxFeaturesPerTile(1000);
+
+// Render a tile
+const tile = await featureTiles.drawTile(10, 6, 5);
+if (tile) {
+  const bytes = tile.getData(); // PNG encoded bytes
+}
+
+featureTiles.close();
+geoPackage.close();
+```

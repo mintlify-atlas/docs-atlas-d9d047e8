@@ -1,0 +1,512 @@
+---
+title: "GeoPackage"
+description: "Main database connection object returned by GeoPackageManager — use it to read and write feature, tile, and attribute data."
+---
+
+A `GeoPackage` object represents an open connection to a single GeoPackage (`.gpkg`) SQLite database. You never construct one directly — obtain an instance from [`GeoPackageManager.open()`](/api/geopackage-manager#open) or [`GeoPackageManager.create()`](/api/geopackage-manager#create).
+
+<Warning>
+Always call `geoPackage.close()` when you have finished working with the database. Failing to do so leaks the underlying SQLite file handle.
+</Warning>
+
+## Table management
+
+### getFeatureTables()
+
+Returns the names of all feature (vector) tables registered in the GeoPackage.
+
+```typescript
+getFeatureTables(): string[]
+```
+
+```typescript
+const tables = geoPackage.getFeatureTables();
+// ['countries', 'cities']
+```
+
+---
+
+### getTileTables()
+
+Returns the names of all tile (raster) tables registered in the GeoPackage.
+
+```typescript
+getTileTables(): string[]
+```
+
+---
+
+### getAttributesTables()
+
+Returns the names of all attributes tables registered in the GeoPackage.
+
+```typescript
+getAttributesTables(): string[]
+```
+
+---
+
+### getTables()
+
+Returns the names of all content tables, optionally filtered by data type.
+
+```typescript
+getTables(type?: ContentsDataType): string[]
+```
+
+<ParamField path="type" type="ContentsDataType">
+  Optional data type filter. Omit to return all tables regardless of type.
+</ParamField>
+
+---
+
+### hasFeatureTable()
+
+Returns `true` if a feature table with the given name exists.
+
+```typescript
+hasFeatureTable(featureTableName: string): boolean
+```
+
+<ParamField path="featureTableName" type="string" required>
+  The name of the feature table to check.
+</ParamField>
+
+---
+
+### hasTileTable()
+
+Returns `true` if a tile table with the given name exists.
+
+```typescript
+hasTileTable(tileTableName: string): boolean
+```
+
+<ParamField path="tileTableName" type="string" required>
+  The name of the tile table to check.
+</ParamField>
+
+---
+
+### getInfoForTable()
+
+Returns a plain object with summary information about a feature or tile table — row count, geometry column details (features), zoom range (tiles), contents metadata, SRS info, and a column map.
+
+```typescript
+getInfoForTable(tableDao: TileDao | FeatureDao): object
+```
+
+<ParamField path="tableDao" type="TileDao | FeatureDao" required>
+  A DAO instance obtained from `getTileDao()` or `getFeatureDao()`.
+</ParamField>
+
+```typescript
+const dao = geoPackage.getFeatureDao('countries');
+const info = geoPackage.getInfoForTable(dao);
+console.log(info.count);               // row count
+console.log(info.geometryColumns);     // geometry column metadata
+console.log(info.columns);            // array of column descriptors
+```
+
+---
+
+## Feature access
+
+### getFeatureDao()
+
+Returns a `FeatureDao` for the named feature table. Use the DAO to iterate rows, query by geometry, add or update features, and more.
+
+```typescript
+getFeatureDao(tableName: string): FeatureDao
+```
+
+<ParamField path="tableName" type="string" required>
+  Name of the feature table.
+</ParamField>
+
+<ResponseField name="FeatureDao" type="FeatureDao">
+  Data-access object for the feature table.
+</ResponseField>
+
+**Errors thrown**
+
+- `GeoPackageException` — no feature table with that name exists, or `GeometryColumns` could not be retrieved.
+
+```typescript
+const featureDao = geoPackage.getFeatureDao('countries');
+const resultSet = featureDao.queryForAll();
+try {
+  while (resultSet.moveToNext()) {
+    const row = resultSet.getRow();
+    console.log(row.getValue('name'));
+  }
+} finally {
+  resultSet.close();
+}
+```
+
+---
+
+### queryForGeoJSONFeatures()
+
+Queries a feature table and returns results as GeoJSON features. Optionally filters by bounding box. Geometry types that cannot be converted to GeoJSON are silently omitted.
+
+```typescript
+queryForGeoJSONFeatures(
+  tableName: string,
+  boundingBox?: BoundingBox
+): GeoJSONResultSet
+```
+
+<ParamField path="tableName" type="string" required>
+  Name of the feature table to query.
+</ParamField>
+
+<ParamField path="boundingBox" type="BoundingBox">
+  Optional spatial filter. Must be in the same projection as the feature table. Omit to return all features.
+</ParamField>
+
+<ResponseField name="GeoJSONResultSet" type="GeoJSONResultSet">
+  An iterable result set whose items are GeoJSON `Feature` objects.
+</ResponseField>
+
+```typescript
+import { BoundingBox } from '@ngageoint/geopackage';
+
+// Query all features in a bounding box around Washington D.C.
+const bbox = new BoundingBox(-77.12, 38.79, -76.91, 38.99);
+const results = geoPackage.queryForGeoJSONFeatures('places', bbox);
+const features = [];
+for (const feature of results) {
+  features.push(feature); // each item is a GeoJSON Feature
+}
+results.close();
+```
+
+---
+
+## Tile access
+
+### getTileDao()
+
+Returns a `TileDao` for the named tile table.
+
+```typescript
+getTileDao(tableName: string): TileDao
+```
+
+<ParamField path="tableName" type="string" required>
+  Name of the tile table.
+</ParamField>
+
+<ResponseField name="TileDao" type="TileDao">
+  Data-access object for the tile table.
+</ResponseField>
+
+**Errors thrown**
+
+- `GeoPackageException` — no tile table with that name exists, or `TileMatrixSet` could not be retrieved.
+
+---
+
+### xyzTile()
+
+Retrieves a single tile rendered at the requested pixel dimensions using the standard XYZ (slippy-map) tile coordinate scheme.
+
+```typescript
+async xyzTile(
+  table: string,
+  x: number,
+  y: number,
+  z: number,
+  width?: number,
+  height?: number
+): Promise<GeoPackageTile>
+```
+
+<ParamField path="table" type="string" required>
+  Name of the tile table.
+</ParamField>
+
+<ParamField path="x" type="number" required>
+  Tile column index.
+</ParamField>
+
+<ParamField path="y" type="number" required>
+  Tile row index.
+</ParamField>
+
+<ParamField path="z" type="number" required>
+  Zoom level.
+</ParamField>
+
+<ParamField path="width" type="number">
+  Output tile width in pixels. Defaults to `256`.
+</ParamField>
+
+<ParamField path="height" type="number">
+  Output tile height in pixels. Defaults to `256`.
+</ParamField>
+
+<ResponseField name="Promise<GeoPackageTile>" type="Promise<GeoPackageTile>">
+  Resolves with a `GeoPackageTile` containing the rendered image data, or `null` if no tile exists at those coordinates.
+</ResponseField>
+
+```typescript
+const tile = await geoPackage.xyzTile('imagery', 1234, 2345, 12);
+if (tile) {
+  // tile.getData() returns Uint8Array of PNG/JPEG bytes
+}
+```
+
+---
+
+## Attributes access
+
+### getAttributesDao()
+
+Returns an `AttributesDao` for the named attributes table.
+
+```typescript
+getAttributesDao(tableName: string): AttributesDao
+```
+
+<ParamField path="tableName" type="string" required>
+  Name of the attributes table.
+</ParamField>
+
+<ResponseField name="AttributesDao" type="AttributesDao">
+  Data-access object for the attributes table.
+</ResponseField>
+
+**Errors thrown**
+
+- `GeoPackageException` — no contents entry exists for the given table name.
+
+```typescript
+const attrDao = geoPackage.getAttributesDao('metadata');
+const resultSet = attrDao.queryForAll();
+try {
+  while (resultSet.moveToNext()) {
+    const row = resultSet.getRow();
+    console.log(row.getValue('description'));
+  }
+} finally {
+  resultSet.close();
+}
+```
+
+---
+
+## Table creation
+
+### createFeatureTableWithMetadata()
+
+Creates a new feature table together with all required GeoPackage metadata rows (contents, geometry columns, SRS).
+
+```typescript
+createFeatureTableWithMetadata(metadata: FeatureTableMetadata): FeatureTable
+```
+
+<ParamField path="metadata" type="FeatureTableMetadata" required>
+  Describes the table name, geometry column, additional columns, SRS, and bounding box. Build one with `FeatureTableMetadata.create(geometryColumns, columns, dataType, boundingBox)`.
+</ParamField>
+
+<ResponseField name="FeatureTable" type="FeatureTable">
+  The created `FeatureTable` object.
+</ResponseField>
+
+```typescript
+import {
+  GeometryColumns,
+  FeatureTableMetadata,
+  FeatureColumn,
+  GeoPackageDataType,
+  BoundingBox,
+} from '@ngageoint/geopackage';
+import { GeometryType } from '@ngageoint/simple-features-js';
+
+const geomCols = new GeometryColumns();
+geomCols.setTableName('cities');
+geomCols.setColumnName('geometry');
+geomCols.setGeometryType(GeometryType.POINT);
+geomCols.setSrsId(4326);
+geomCols.setZ(0);
+geomCols.setM(0);
+
+const columns = [
+  FeatureColumn.createColumn('name', GeoPackageDataType.TEXT),
+  FeatureColumn.createColumn('population', GeoPackageDataType.INTEGER),
+];
+
+const table = geoPackage.createFeatureTableWithMetadata(
+  FeatureTableMetadata.create(geomCols, columns, undefined, BoundingBox.worldWGS84()),
+);
+```
+
+<Note>
+  Use `createFeatureTable(table: FeatureTable)` only if you want to create the SQLite table structure without the accompanying GeoPackage metadata rows. Prefer `createFeatureTableWithMetadata()` for most use cases.
+</Note>
+
+---
+
+### createTileTableWithMetadata()
+
+Creates a tile table from a `TileTableMetadata` descriptor. This is the recommended approach.
+
+```typescript
+createTileTableWithMetadata(metadata: TileTableMetadata): TileTable
+```
+
+<ParamField path="metadata" type="TileTableMetadata" required>
+  Describes the table name, bounding boxes, and SRS IDs. Build with `TileTableMetadata.create(tableName, contentsBB, contentsSrsId, tileMatrixSetBB, tileMatrixSetSrsId)`.
+</ParamField>
+
+<ResponseField name="TileTable" type="TileTable">
+  The created `TileTable` object.
+</ResponseField>
+
+---
+
+### createTileTableWithTableName()
+
+Creates a tile table and its associated metadata (contents row, tile matrix set row, tile matrix and tile matrix set tables) from explicit parameters.
+
+```typescript
+createTileTableWithTableName(
+  tableName: string,
+  contentsBoundingBox: BoundingBox,
+  contentsSrsId: number,
+  tileMatrixSetBoundingBox: BoundingBox,
+  tileMatrixSetSrsId: number
+): TileMatrixSet
+```
+
+<ParamField path="tableName" type="string" required>
+  Name for the new tile table.
+</ParamField>
+
+<ParamField path="contentsBoundingBox" type="BoundingBox" required>
+  Informational bounding box stored in the `gpkg_contents` row.
+</ParamField>
+
+<ParamField path="contentsSrsId" type="number" required>
+  SRS ID for the contents bounding box (e.g. `4326`). Must be defined in `gpkg_spatial_ref_sys`.
+</ParamField>
+
+<ParamField path="tileMatrixSetBoundingBox" type="BoundingBox" required>
+  Precise bounding box used to calculate tile row/column coordinates.
+</ParamField>
+
+<ParamField path="tileMatrixSetSrsId" type="number" required>
+  SRS ID for the tile matrix set (e.g. `3857`). Must be defined in `gpkg_spatial_ref_sys`.
+</ParamField>
+
+<ResponseField name="TileMatrixSet" type="TileMatrixSet">
+  The created `TileMatrixSet` object.
+</ResponseField>
+
+**Errors thrown**
+
+- `GeoPackageException` — either SRS ID is not defined in `gpkg_spatial_ref_sys`.
+
+---
+
+### createAttributesTableWithMetadata()
+
+Creates an attributes table and its `gpkg_contents` metadata row.
+
+```typescript
+createAttributesTableWithMetadata(metadata: AttributesTableMetadata): AttributesTable
+```
+
+<ParamField path="metadata" type="AttributesTableMetadata" required>
+  Describes the table name and columns. Build with `AttributesTableMetadata.create(tableName, columns)`.
+</ParamField>
+
+<ResponseField name="AttributesTable" type="AttributesTable">
+  The created `AttributesTable` object.
+</ResponseField>
+
+---
+
+## Geometry operations
+
+### getBoundingBox()
+
+Returns the bounding box for the given table by combining the contents metadata with the actual indexed feature extents (when available).
+
+```typescript
+getBoundingBox(
+  table: string,
+  projection?: Projection,
+  manual?: boolean
+): BoundingBox
+```
+
+<ParamField path="table" type="string" required>
+  Table name.
+</ParamField>
+
+<ParamField path="projection" type="Projection">
+  Target projection for the returned bounding box. Defaults to the table's own projection.
+</ParamField>
+
+<ParamField path="manual" type="boolean">
+  When `true`, performs a full row scan to determine the bounds of un-indexed feature tables. Defaults to `false`.
+</ParamField>
+
+---
+
+## Lifecycle
+
+### close()
+
+Closes the underlying SQLite connection. Always call this when you are finished with the `GeoPackage` instance.
+
+```typescript
+close(): void
+```
+
+```typescript
+const geoPackage = await GeoPackageManager.open('/data/world.gpkg');
+try {
+  // ... work with the GeoPackage
+} finally {
+  geoPackage.close();
+}
+```
+
+---
+
+### export()
+
+Exports the in-memory or on-disk database as a `Uint8Array`. Useful in the browser when you need to offer the file for download, or in Node.js when building a GeoPackage in memory before writing it.
+
+```typescript
+async export(): Promise<Uint8Array>
+```
+
+<ResponseField name="Promise<Uint8Array>" type="Promise<Uint8Array>">
+  Raw bytes of the `.gpkg` file.
+</ResponseField>
+
+---
+
+### getName()
+
+Returns the name that was assigned to this GeoPackage when it was opened or created.
+
+```typescript
+getName(): string
+```
+
+---
+
+### getPath()
+
+Returns the file system path of the GeoPackage, or `undefined` for in-memory instances.
+
+```typescript
+getPath(): string
+```

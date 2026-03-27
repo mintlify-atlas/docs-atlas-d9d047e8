@@ -1,80 +1,256 @@
 ---
 title: "Quickstart"
-description: "Start building awesome documentation in minutes"
+description: "Open a GeoPackage file, query features as GeoJSON, and retrieve tiles in minutes."
 ---
 
-## Get started in three steps
+<Tabs>
+  <Tab title="Node.js">
+    <Steps>
+      <Step title="Install the package">
+        <CodeGroup>
 
-Get your documentation site running locally and make your first customization.
+        ```bash npm
+        npm install @ngageoint/geopackage
+        ```
 
-### Step 1: Set up your local environment
+        ```bash yarn
+        yarn add @ngageoint/geopackage
+        ```
 
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
+        ```bash pnpm
+        pnpm add @ngageoint/geopackage
+        ```
 
-### Step 2: Deploy your changes
+        </CodeGroup>
+      </Step>
 
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
+      <Step title="Import and configure the canvas adapter">
+        In Node.js, the library uses [CanvasKit](https://skia.org/docs/user/modules/canvaskit/) (WebAssembly) for tile rendering. You must tell it where the `.wasm` file lives before opening any GeoPackage.
 
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
+        ```javascript
+        const {
+          setCanvasKitWasmLocateFile,
+          GeoPackageManager,
+          GeoPackageTileRetriever,
+          Canvas,
+          TileUtils,
+        } = require('@ngageoint/geopackage');
 
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
+        // Point to the canvaskit WASM file bundled with the package.
+        setCanvasKitWasmLocateFile(
+          file => `${__dirname}/node_modules/@ngageoint/geopackage/dist/canvaskit/` + file
+        );
+        ```
 
-### Step 3: Go live
+        <Tip>
+          If you bundle your app with webpack or esbuild, copy the `dist/canvaskit/` directory to your output folder and adjust the path accordingly.
+        </Tip>
+      </Step>
 
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
+      <Step title="Open a GeoPackage file">
+        Pass the path to a `.gpkg` file. `GeoPackageManager.open` returns a Promise.
+
+        ```javascript
+        GeoPackageManager.open('/path/to/file.gpkg').then(async (geoPackage) => {
+          // work with geoPackage here
+        });
+        ```
+
+        Or using `async/await`:
+
+        ```javascript
+        const geoPackage = await GeoPackageManager.open('/path/to/file.gpkg');
+        ```
+      </Step>
+
+      <Step title="List tables">
+        ```javascript
+        const tileTables    = geoPackage.getTileTables();
+        const featureTables = geoPackage.getFeatureTables();
+
+        console.log('Tile tables:',    tileTables);
+        console.log('Feature tables:', featureTables);
+        ```
+      </Step>
+
+      <Step title="Query features as GeoJSON">
+        Iterate over every feature in a table as a GeoJSON `Feature` object. Always call `close()` on the result set when you are done.
+
+        ```javascript
+        const table = featureTables[0];
+        const geoJSONResultSet = geoPackage.queryForGeoJSONFeatures(table);
+
+        for (const feature of geoJSONResultSet) {
+          console.log(feature); // GeoJSON Feature
+        }
+        geoJSONResultSet.close();
+        ```
+      </Step>
+
+      <Step title="Get a tile">
+        Retrieve a web-mercator tile at a given x/y/zoom coordinate and convert it to a base-64 PNG string.
+
+        ```javascript
+        const tileDao = geoPackage.getTileDao(tileTables[0]);
+        const gpr     = new GeoPackageTileRetriever(tileDao);
+
+        const x = 0, y = 0, zoom = 0;
+        const geoPackageTile = await gpr.getTile(x, y, zoom);
+
+        // Decode the tile into an image and draw it onto a canvas.
+        const canvas        = Canvas.create(TileUtils.TILE_PIXELS_DEFAULT, TileUtils.TILE_PIXELS_DEFAULT);
+        const context       = canvas.getContext('2d');
+        const geoPackageImage = await geoPackageTile.getGeoPackageImage();
+
+        context.drawImage(geoPackageImage.getImage(), 0, 0);
+        const base64String = canvas.toDataURL('image/png');
+
+        // Free CanvasKit memory — required in Node.js.
+        Canvas.disposeImage(geoPackageImage);
+        Canvas.disposeCanvas(canvas);
+        ```
+      </Step>
+
+      <Step title="Close the GeoPackage">
+        ```javascript
+        geoPackage.close();
+        ```
+      </Step>
+    </Steps>
+
+    <Warning>
+      In Node.js you **must** call `Canvas.disposeImage(image)` and `Canvas.disposeCanvas(canvas)` after you are finished with each image or canvas object. Failing to do so will leak CanvasKit WebAssembly memory.
+    </Warning>
+  </Tab>
+
+  <Tab title="Browser">
+    <Steps>
+      <Step title="Add the browser bundle">
+        Include the pre-built UMD bundle in your HTML. This exposes a `window.GeoPackage` global.
+
+        ```html
+        <!DOCTYPE html>
+        <html lang="en">
+        <head>
+          <meta charset="UTF-8">
+          <title>GeoPackage demo</title>
+          <script src="/path/to/geopackage.min.js"></script>
+        </head>
+        <body>
+          <input id="fileInput" type="file" />
+          <script src="./app.js"></script>
+        </body>
+        </html>
+        ```
+
+        The bundle is at `node_modules/@ngageoint/geopackage/dist/geopackage.min.js`. Copy or serve it from a static directory.
+      </Step>
+
+      <Step title="Configure the sql.js WASM location">
+        The browser build uses [sql.js](https://sql.js.org/) to read the SQLite database. Call `setSqljsWasmLocateFile` before opening any GeoPackage so the browser can find `sql-wasm.wasm`.
+
+        ```javascript
+        const {
+          GeoPackageManager,
+          Canvas,
+          TileUtils,
+          GeoPackageTileRetriever,
+          setSqljsWasmLocateFile,
+        } = window.GeoPackage;
+
+        // Tell sql.js where to load sql-wasm.wasm from.
+        // By default it loads from https://yourserver/sql-wasm.wasm.
+        setSqljsWasmLocateFile(file => '/public/' + file);
+        ```
+
+        Copy `sql-wasm.wasm` from `node_modules/rtree-sql.js/dist/` to your public directory.
+      </Step>
+
+      <Step title="Load from a file input">
+        The browser cannot open files by path — read the file into a `Uint8Array` first, then pass it to `GeoPackageManager.open`.
+
+        ```javascript
+        document.getElementById('fileInput').addEventListener('change', function () {
+          const file       = this.files[0];
+          const fileReader = new FileReader();
+
+          fileReader.onload = function () {
+            loadByteArray(new Uint8Array(fileReader.result));
+          };
+          fileReader.readAsArrayBuffer(file);
+        });
+
+        async function loadByteArray(array) {
+          const geoPackage = await GeoPackageManager.open(array);
+
+          // list tables
+          console.log('Tile tables:',    geoPackage.getTileTables());
+          console.log('Feature tables:', geoPackage.getFeatureTables());
+
+          // query features as GeoJSON
+          const featureTables   = geoPackage.getFeatureTables();
+          const geoJSONResultSet = geoPackage.queryForGeoJSONFeatures(featureTables[0]);
+          for (const feature of geoJSONResultSet) {
+            console.log(feature);
+          }
+          geoJSONResultSet.close();
+
+          geoPackage.close();
+        }
+        ```
+      </Step>
+
+      <Step title="Retrieve and render a tile">
+        ```javascript
+        const tileTables = geoPackage.getTileTables();
+        const tileDao    = geoPackage.getTileDao(tileTables[0]);
+        const gpr        = new GeoPackageTileRetriever(tileDao);
+
+        const x = 0, y = 0, zoom = 0;
+        const geoPackageTile  = await gpr.getTile(x, y, zoom);
+        const geoPackageImage = await geoPackageTile.getGeoPackageImage();
+
+        const canvas  = Canvas.create(TileUtils.TILE_PIXELS_DEFAULT, TileUtils.TILE_PIXELS_DEFAULT);
+        const context = canvas.getContext('2d');
+        context.drawImage(geoPackageImage.getImage(), 0, 0);
+
+        // Get a data URL to display the tile as an <img> src.
+        const base64String = canvas.toDataURL('image/png');
+        ```
+
+        <Note>
+          `Canvas.disposeImage` and `Canvas.disposeCanvas` are still available in the browser but are not strictly required — browser canvas memory is managed by the JavaScript engine.
+        </Note>
+      </Step>
+    </Steps>
+  </Tab>
+</Tabs>
+
+## Memory management (Node.js)
+
+CanvasKit allocates off-heap WebAssembly memory for every image and canvas it creates. The JavaScript garbage collector cannot free this memory automatically, so you must dispose of these objects manually.
+
+```javascript
+// After drawing is complete, release CanvasKit memory.
+Canvas.disposeImage(geoPackageImage);  // free a GeoPackageImage
+Canvas.disposeCanvas(canvas);          // free a canvas created with Canvas.create()
+```
+
+Forget these calls inside a loop and your Node.js process will grow without bound.
 
 ## Next steps
 
-Now that you have your docs running, explore these key features:
-
 <CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
+  <Card title="Installation" icon="package" href="/installation">
+    Full setup instructions for Node.js, browser, and Web Workers.
+  </Card>
+  <Card title="Feature queries" icon="magnifying-glass" href="/guides/feature-queries">
+    Spatial bounding-box queries, pagination, and attribute filtering.
+  </Card>
+  <Card title="Tile rendering" icon="layer-group" href="/guides/tile-rendering">
+    Render map tiles, draw feature tiles, and export images.
+  </Card>
+  <Card title="Web Worker" icon="bolt" href="/guides/web-worker">
+    Run GeoPackage operations off the main thread.
+  </Card>
 </CardGroup>
-
-<Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
-</Note>
